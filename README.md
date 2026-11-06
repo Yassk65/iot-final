@@ -88,7 +88,7 @@ L'automate local assure une autonomie totale (décision réflexe locale indépen
 | Sujet | Type | Payload exemple | Rétention (*retain*) | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `agrisense/g02/mesures` | Publication | `{"sol":47.3,"q":0,"etat":"REPOS","timestamp":1730881234,"sync":true}` | `false` | Télémétrie périodique (humidité, qualité, état de l'automate, timestamp en secondes, indicateur de synchronisation NTP) |
-| `agrisense/g02/etat` | Statut / LWT | `en ligne` / `hors ligne` | `true` | Disponibilité de l'objet sur le réseau |
+| `agrisense/g02/etat` | Statut de connexion | `en ligne` | `true` | Publié à chaque connexion MQTT réussie. La valeur conservée peut rester affichée après une déconnexion. |
 
 ---
 
@@ -101,7 +101,7 @@ L'automate local assure une autonomie totale (décision réflexe locale indépen
    - **`ArduinoMqttClient`**
 
 ### Configuration des secrets :
-Créer ou compléter le fichier `agrisense_final/secrets.h` avec vos identifiants réseau :
+Créer localement le fichier `agrisense_final/secrets.h` avec vos identifiants réseau. Ce fichier est ignoré par Git :
 ```c
 #define WIFI_SSID "nom_du_reseau"
 #define WIFI_PASS "mot_de_passe_wifi"
@@ -130,11 +130,11 @@ mosquitto_sub -h 172.20.10.2 -u g02 -P <VOTRE_MOT_DE_PASSE> -t "agrisense/g02/#"
    La première instruction exécutée est `pinMode(LED_VANNE, OUTPUT); digitalWrite(LED_VANNE, LOW);`. Avant toute initialisation lente (Wi-Fi, calibration, moniteur série), la vanne est physiquement forcée à l'état fermé. En cas de reboot inattendu, aucun arrosage incontrôlé ne peut survenir.
 
 2. **Source unique de vérité pour l'actionneur** :
-   La fonction `changerEtat(Etat nouveau)` est l'unique endroit du code qui pilote la broche `LED_VANNE`. Cela garantit la cohérence entre la variable d'état et le composant matériel, évitant les effets de bord ou commandes concurrentes.
+   Après l'initialisation dans `setup()`, la fonction `changerEtat(Etat nouveau)` pilote la broche `LED_VANNE` à chaque changement d'état.
 
-3. **Boucle principale non bloquante** :
-   La boucle `loop()` est cadencée avec `millis()`. Le seul `delay(2)` autorisé se trouve dans la boucle d'acquisition analogique (9 lectures consécutives, soit $18\text{ ms}$ au total). Ce délai minime est nécessaire pour laisser le condensateur d'échantillonnage-blocage (*Sample & Hold*) du convertisseur analogique-numérique (ADC) se stabiliser entre deux mesures consécutives.
+3. **Cadencement des mesures et limite d'arrosage**
+   La boucle `loop()` cadence les mesures avec `millis()`. L'acquisition effectue neuf lectures et utilise un `delay(2)` à chaque itération. Les appels de connexion réseau peuvent retarder le contrôle de la durée d'ouverture et donc la fermeture de la vanne. Le [rapport de tests](DOCS/tests.md) décrit le dépassement observé en simulation pour EX5.
 
 4. **Hygiène de sécurité et gestion des identifiants** :
-   Aucun identifiant, clé ou mot de passe n'est écrit en dur dans le code source principal. Tous les secrets sont confinés dans `secrets.h`, exclu du gestionnaire de versions Git via `.gitignore`.
+   Les identifiants Wi-Fi et MQTT sont configurés dans le fichier local `secrets.h`. MQTT utilise le port 1883 sans TLS, ce qui laisse les identifiants et les mesures lisibles dans une capture du trafic.
 
