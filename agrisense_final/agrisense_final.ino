@@ -24,9 +24,9 @@ const int SOL_SEC    = 2720;    // VOS releves du TP1
 const int SOL_HUMIDE = 1560;
 
 //vous pourrez modifier a votre guise
-const uint32_t PERIODE     = 2000;    // 2 s en TP ; 15 min sur le terrain
-const uint32_t DUREE_MAX   = 10000;   // 10 s en TP ; 10 min sur le terrain
-const uint32_t DUREE_PAUSE = 20000;   // 20 s en TP ; 30 min sur le terrain
+const uint32_t PERIODE     = 2000;    // terrain : 900000 (15 min)
+const uint32_t DUREE_MAX   = 10000;   // terrain : 600000 (10 min)
+const uint32_t DUREE_PAUSE = 20000;   // terrain : 1800000 (30 min)
 const float    SEUIL_BAS   = 35.0;    // on ouvre en dessous
 const float    SEUIL_HAUT  = 50.0;    // on ferme au-dessus
 
@@ -159,21 +159,32 @@ void loop() {
 
   decider(sol, q);        // decision locale (reflexe vs reflexion) :  pour assurer EX4
 
+  // Heure UNIX en secondes (NTP via WiFiNINA), 0 tant que non synchronisée
+  unsigned long timestamp = WiFi.getTime();
+  bool horlogeOk = (timestamp != 0);
+  if (!horlogeOk) timestamp = millis() / 1000;   // repli : secondes depuis le démarrage
+
   Serial.print("sol=");    Serial.print(sol, 1);
   Serial.print(" q=");     Serial.print(q);
   Serial.print(" etat=");  Serial.print(NOM_ETAT[etat]);
+  Serial.print(" ts=");    Serial.print(timestamp);
+  Serial.print(horlogeOk ? " (heure UNIX)" : " (uptime, NTP non synchro)");
   Serial.println(enLigne ? " publie" : " hors ligne");
 
   if (enLigne) {
     mqtt.beginMessage(SUJET_MESURES);
-    // << TROU 3 >> composer le message : {"sol":47.3,"q":0,"etat":"REPOS"}
+    // {"sol":47.3,"q":0,"etat":"REPOS","timestamp":1730881234,"sync":true}
     mqtt.print("{\"sol\":");
     mqtt.print(sol, 1);
     mqtt.print(",\"q\":");
     mqtt.print(q);
     mqtt.print(",\"etat\":\"");
     mqtt.print(NOM_ETAT[etat]);
-    mqtt.print("\"}");
+    mqtt.print("\",\"timestamp\":");
+    mqtt.print(timestamp);                       // plus de /1000
+    mqtt.print(",\"sync\":");
+    mqtt.print(horlogeOk ? "true" : "false");
+    mqtt.print("}");
     mqtt.endMessage();
   }
 }
